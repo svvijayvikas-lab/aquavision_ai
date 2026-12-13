@@ -99,9 +99,16 @@ async def predict(file: UploadFile = File(...)) -> dict:
         label = CLASS_NAMES[0]  # Fish
         confidence = 1.0 - prob
 
+    fish_pct = round((1.0 - prob) * 100, 2)
+    coral_pct = round(prob * 100, 2)
+
     return {
         "label": label,
         "confidence": round(confidence * 100, 2),
+        "scores": {
+            "Fish": fish_pct,
+            "Coral": coral_pct,
+        },
         "raw_score": round(prob, 6),
         "classes": CLASS_NAMES,
     }

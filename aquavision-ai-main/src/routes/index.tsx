@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { SiteNav } from "@/components/site-nav";
 import { SiteFooter } from "@/components/site-footer";
-import heroImage from "@/assets/green-seaweed.jpg";
+
 export const Route = createFileRoute("/")({
   component: Home,
 });
@@ -14,7 +14,7 @@ function Home() {
       {/* Full-bleed hero */}
       <section className="relative -mt-[76px] h-screen min-h-[600px] w-full overflow-hidden">
         <img
-          src={heroImage}
+          src="/hero-underwater.jpg"
           alt="Underwater seascape with fish and seaweed"
           className="absolute inset-0 h-full w-full object-cover"
         />

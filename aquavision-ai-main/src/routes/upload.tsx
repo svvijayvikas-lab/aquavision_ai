@@ -8,6 +8,7 @@ import {
   ImageIcon,
   Sparkles,
   Download,
+  RotateCcw,
   CheckCircle2,
   Fish,
 } from "lucide-react";
@@ -37,8 +38,42 @@ type PredictionResult = {
   enhanced: string;
   label: string;
   confidence: string;
+  scores?: {
+    Fish: number;
+    Coral: number;
+  };
   timestamp: number;
 };
+
+function CoralIcon({ className = "h-7 w-7" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      {/* Main trunk */}
+      <path d="M11.5 20.5c0-3 .5-5.5 2-8.5 1-2 2.5-3.5 4.5-4.5" />
+      {/* Top-left fork */}
+      <path d="M12.3 13.5c-1-2.5-1.3-5-1.3-8" />
+      <path d="M11.1 7.5C9.8 6.5 9.2 5.3 9 4" />
+      <path d="M11.2 7.5c1.1-1 1.7-2.1 1.9-3.5" />
+      {/* Left main branch */}
+      <path d="M11.6 16.5C8.5 15.5 6.5 13 5.5 9.5" />
+      <path d="M8.4 14.3c-1.4.4-2.8.1-4-.8" />
+      <path d="M7.8 11.8c.2-1.2.8-2.2 1.7-3" />
+      {/* Right branches */}
+      <path d="M15.8 9.2c.2-1.3.7-2.4 1.6-3.4" />
+      <path d="M12.2 17.5c2.2-.3 4.2-1.3 5.8-3" />
+      <path d="M15.2 16.5c.7-1.1 1-2.3.9-3.6" />
+    </svg>
+  );
+}
 
 const HISTORY_KEY = "aquavision:history";
 const MAX_HISTORY = 20;
@@ -163,6 +198,18 @@ function Upload() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<PredictionResult | null>(null);
 
+  const handleClear = () => {
+    setPreview(null);
+    setEnhanced(null);
+    setResult(null);
+    setStatus("Awaiting image");
+    setDragOver(false);
+    if (inputRef.current) {
+      inputRef.current.value = "";
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   const handleFile = useCallback((file: File) => {
     if (!file.type.startsWith("image/")) {
       setStatus("Please upload an image file");
@@ -189,13 +236,23 @@ function Upload() {
 
         const resp = await fetch(`${apiUrl}/predict`, { method: "POST", body: form });
         if (!resp.ok) throw new Error(await resp.text());
-        const data = (await resp.json()) as { label: string; confidence: number };
+        const data = (await resp.json()) as {
+          label: string;
+          confidence: number;
+          scores?: { Fish: number; Coral: number };
+        };
+
+        const fallbackScores =
+          data.label === "Fish"
+            ? { Fish: data.confidence, Coral: Number((100 - data.confidence).toFixed(2)) }
+            : { Fish: Number((100 - data.confidence).toFixed(2)), Coral: data.confidence };
 
         const finalResult: PredictionResult = {
           original: dataUrl,
           enhanced: enh,
           label: data.label,
           confidence: data.confidence.toFixed(1),
+          scores: data.scores ?? fallbackScores,
           timestamp: Date.now(),
         };
         setResult(finalResult);
@@ -332,33 +389,49 @@ function Upload() {
         <div className="glass-card animate-fade-up rounded-3xl p-8">
           {result ? (
             <>
-              <div className="grid gap-6 sm:grid-cols-2">
-                <div className="flex items-center gap-4">
-                  <div className="grid h-14 w-14 place-items-center rounded-2xl ocean-gradient text-white">
-                    <Fish className="h-7 w-7" />
-                  </div>
-                  <div>
-                    <div className="text-xs uppercase tracking-wider text-muted-foreground">
-                      Predicted Class
-                    </div>
-                    <div className="text-2xl font-semibold">{result.label}</div>
-                  </div>
-                </div>
+              <div className="space-y-6">
+                {(
+                  [
+                    { name: "Coral" as const, value: result.scores?.Coral ?? (result.label === "Coral" ? conf : 100 - conf) },
+                    { name: "Fish" as const, value: result.scores?.Fish ?? (result.label === "Fish" ? conf : 100 - conf) },
+                  ] as const
+                )
+                  .filter((item) => Number(item.value.toFixed(1)) > 0)
+                  .sort((a, b) => b.value - a.value)
+                  .map((item) => (
+                    <div key={item.name} className="grid items-center gap-6 sm:grid-cols-2">
+                      <div className="flex items-center gap-4">
+                        <div className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl ocean-gradient text-white">
+                          {item.name === "Coral" ? (
+                            <CoralIcon className="h-9 w-9" />
+                          ) : (
+                            <Fish className="h-7 w-7" />
+                          )}
+                        </div>
+                        <div>
+                          <div className="text-xs uppercase tracking-wider text-muted-foreground">
+                            Predicted Class
+                          </div>
+                          <div className="text-2xl font-semibold">{item.name}</div>
+                        </div>
+                      </div>
 
-                <div>
-                  <div className="text-xs uppercase tracking-wider text-muted-foreground">
-                    Confidence Score
-                  </div>
-                  <div className="mt-1 text-3xl font-bold text-gradient">
-                    {result.confidence}%
-                  </div>
-                  <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-primary/10">
-                    <div
-                      className="h-full ocean-gradient transition-all"
-                      style={{ width: `${conf}%` }}
-                    />
-                  </div>
-                </div>
+                      <div>
+                        <div className="text-xs uppercase tracking-wider text-muted-foreground">
+                          Confidence Score
+                        </div>
+                        <div className="mt-1 text-3xl font-bold text-gradient">
+                          {item.value.toFixed(1)}%
+                        </div>
+                        <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-primary/10">
+                          <div
+                            className="h-full ocean-gradient transition-all"
+                            style={{ width: `${item.value}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
               </div>
 
               <div className="mt-6 flex items-center gap-2 text-sm text-primary">
@@ -378,13 +451,21 @@ function Upload() {
           )}
         </div>
 
-        <div className="mt-8 flex justify-center">
+        <div className="mt-8 flex flex-wrap justify-center gap-4">
           <button
             className="btn-ocean disabled:cursor-not-allowed disabled:opacity-50"
             onClick={() => result && generatePdfReport(result)}
             disabled={!result || busy}
           >
             <Download className="h-4 w-4" /> Download Report
+          </button>
+          <button
+            type="button"
+            className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-background/60 px-6 py-3 text-sm font-semibold text-foreground transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+            onClick={handleClear}
+            disabled={busy || (!preview && !result)}
+          >
+            <RotateCcw className="h-4 w-4" /> Clear
           </button>
         </div>
       </section>
